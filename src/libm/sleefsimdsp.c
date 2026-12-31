@@ -2311,23 +2311,21 @@ EXPORT CONST vfloat xfrfrexpf(vfloat x) {
   vfloat ret = vreinterpret_vf_vm(xm);
 
   ret = vsel_vf_vo_vf_vf(visinf_vo_vf(x), vmulsign_vf_vf_vf(vcast_vf_f(SLEEF_INFINITYf), x), ret);
-  ret = vsel_vf_vo_vf_vf(veq_vo_vf_vf(x, vcast_vf_f(0)), x, ret);
+  ret = vsel_vf_vo_vf_vf(vor_vo_vo_vo(veq_vo_vf_vf(x, vcast_vf_f(0)), visnan_vo_vf(x)), x, ret);
   
   return ret;
 }
 
 EXPORT CONST vint2 xexpfrexpf(vfloat x) {
-  /*
-  x = vsel_vf_vo_vf_vf(vlt_vo_vf_vf(vabs_vf_vf(x), vcast_vf_f(SLEEF_FLT_MIN)), vmul_vf_vf_vf(x, vcast_vf_f(UINT64_C(1) << 63)), x);
+  vopmask o = vlt_vo_vf_vf(vabs_vf_vf(x), vcast_vf_f(SLEEF_FLT_MIN));
+  x = vsel_vf_vo_vf_vf(o, vmul_vf_vf_vf(x, vcast_vf_f(UINT64_C(1) << 30)), x);
 
-  vint ret = vcastu_vi_vi2(vreinterpret_vi2_vf(x));
-  ret = vsub_vi_vi_vi(vand_vi_vi_vi(vsrl_vi_vi_i(ret, 20), vcast_vi_i(0x7ff)), vcast_vi_i(0x3fe));
+  vint2 ret = vand_vi2_vi2_vi2(vsrl_vi2_vi2_i(vreinterpret_vi2_vf(x), 23), vcast_vi2_i(0xff));
+  ret = vsub_vi2_vi2_vi2(ret, vsel_vi2_vo_vi2_vi2(o, vcast_vi2_i(0x7e + 30), vcast_vi2_i(0x7e)));
 
-  ret = vsel_vi_vo_vi_vi(vor_vo_vo_vo(vor_vo_vo_vo(veq_vo_vf_vf(x, vcast_vf_f(0)), visnan_vo_vf(x)), visinf_vo_vf(x)), vcast_vi_i(0), ret);
+  ret = vsel_vi2_vo_vi2_vi2(vor_vo_vo_vo(vor_vo_vo_vo(veq_vo_vf_vf(x, vcast_vf_f(0)), visnan_vo_vf(x)), visinf_vo_vf(x)), vcast_vi2_i(0), ret);
   
   return ret;
-  */
-  return vcast_vi2_i(0);
 }
 
 static INLINE CONST vfloat vtoward0_vf_vf(vfloat x) {

@@ -30,7 +30,7 @@
 int main(int argc, char **argv) {
   char buf[BUFSIZE];
 
-  printf("3\n");
+  printf("%d\n", 1 + 2 + 16); // DP, SP, scalar functions
   fflush(stdout);
 
   for(;;) {
@@ -363,6 +363,10 @@ int main(int argc, char **argv) {
       sscanf(buf, "frfrexp %" PRIx64, &u);
       u = d2u(xfrfrexp(u2d(u)));
       printf("%" PRIx64 "\n", u);
+    } else if (startsWith(buf, "expfrexp ")) {
+      uint64_t u;
+      sscanf(buf, "expfrexp %" PRIx64, &u);
+      printf("%d\n", xexpfrexp(u2d(u)));
     } else if (startsWith(buf, "modf ")) {
       uint64_t u;
       sscanf(buf, "modf %" PRIx64, &u);
@@ -739,6 +743,10 @@ int main(int argc, char **argv) {
       sscanf(buf, "frfrexpf %x", &u);
       u = f2u(xfrfrexpf(u2f(u)));
       printf("%x\n", u);
+    } else if (startsWith(buf, "expfrexpf ")) {
+      uint32_t u;
+      sscanf(buf, "expfrexpf %x", &u);
+      printf("%d\n", xexpfrexpf(u2f(u)));
     } else if (startsWith(buf, "modff ")) {
       uint32_t u;
       sscanf(buf, "modff %x", &u);

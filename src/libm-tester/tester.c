@@ -222,6 +222,17 @@ int child_ilogb(double x) {
   return i;
 }
 
+int child_expfrexp(double x) {
+  char str[256];
+  int i;
+  
+  sprintf(str, "expfrexp %" PRIx64 "\n", d2u(x));
+  write(ptoc[1], str, strlen(str));
+  if (fgets(str, 255, fpctop) == NULL) stop("child_expfrexp");
+  sscanf(str, "%d", &i);
+  return i;
+}
+
 //
 
 #define child_f_f(funcStr, arg) do {					\
@@ -359,6 +370,17 @@ int child_ilogbf(float x) {
   return i;
 }
 
+int child_expfrexpf(float x) {
+  char str[256];
+  int i;
+  
+  sprintf(str, "expfrexpf %x\n", f2u(x));
+  write(ptoc[1], str, strlen(str));
+  if (fgets(str, 255, fpctop) == NULL) stop("child_expfrexpf");
+  sscanf(str, "%d", &i);
+  return i;
+}
+
 //
 
 int allTestsPassed = 1;
@@ -373,7 +395,7 @@ void showResult(int success) {
   }
 }
 
-int enableDP = 0, enableSP = 0, deterministicMode = 0;
+int enableDP = 0, enableSP = 0, enableScalar = 0, deterministicMode = 0;
 
 void do_test() {
   mpfr_t frc, frt, frx, fry, frz;
@@ -2603,6 +2625,30 @@ void do_test() {
     }
 
     {
+      fprintf(stderr, "frfrexp and expfrexp test : ");
+
+      double xa[] = { +0.0, -0.0, +1, -1, 0.75, 3, +1e+30, -1e-30, DBL_MAX, -DBL_MAX, DBL_MIN, -DBL_MIN,
+		      nextafter(DBL_MIN, 0), DBL_MIN / 2, 1e-310, -1e-320, SLEEF_DBL_DENORM_MIN * 3, SLEEF_DBL_DENORM_MIN, -SLEEF_DBL_DENORM_MIN,
+		      POSITIVE_INFINITY, NEGATIVE_INFINITY, NAN };
+
+      for(i=0;i<sizeof(xa)/sizeof(double) && success;i++) {
+	int e = 0;
+	double c = frexp(xa[i], &e), t = child_frfrexp(xa[i]);
+	if (!((isnan(t) && isnan(c)) || (t == c && signbit(t) == signbit(c)))) {
+	  fprintf(stderr, "frfrexp : arg = %.20g, correct = %.20g, test = %.20g\n", xa[i], c, t);
+	  success = 0;
+	}
+	// The exponent of infinities and NaN is unspecified
+	if (isfinite(xa[i]) && child_expfrexp(xa[i]) != e) {
+	  fprintf(stderr, "expfrexp : arg = %.20g, correct = %d, test = %d\n", xa[i], e, child_expfrexp(xa[i]));
+	  success = 0;
+	}
+      }
+
+      showResult(success);
+    }
+
+    {
       fprintf(stderr, "nextafter test : ");
 
       double xa[] = { NEGATIVE_INFINITY, -DBL_MAX, -1, -DBL_MIN, -SLEEF_DBL_DENORM_MIN, -0, +0, SLEEF_DBL_DENORM_MIN, DBL_MIN, 1 , DBL_MAX, POSITIVE_INFINITY, NAN };
@@ -3189,6 +3235,30 @@ void do_test() {
       for(i=0;i<sizeof(xa)/sizeof(float) && success;i++) {
 	for(j=0;j<sizeof(ya)/sizeof(float) && success;j++) {
 	  cmpDenorm_f_f(mpfr_copysign, child_copysignf, xa[i], ya[j]);
+	}
+      }
+
+      showResult(success);
+    }
+
+    {
+      fprintf(stderr, "frfrexpf and expfrexpf test : ");
+
+      float xa[] = { +0.0, -0.0, +1, -1, 0.75, 3, +1e+30, -1e-30, FLT_MAX, -FLT_MAX, FLT_MIN, -FLT_MIN,
+		     nextafterf(FLT_MIN, 0), FLT_MIN / 2, 1e-40, -1e-43, SLEEF_FLT_DENORM_MIN * 3, SLEEF_FLT_DENORM_MIN, -SLEEF_FLT_DENORM_MIN,
+		     POSITIVE_INFINITYf, NEGATIVE_INFINITYf, NAN };
+
+      for(i=0;i<sizeof(xa)/sizeof(float) && success;i++) {
+	int e = 0;
+	float c = frexpf(xa[i], &e), t = child_frfrexpf(xa[i]);
+	if (!((isnan(t) && isnan(c)) || (t == c && signbit(t) == signbit(c)))) {
+	  fprintf(stderr, "frfrexpf : arg = %.20g, correct = %.20g, test = %.20g\n", xa[i], c, t);
+	  success = 0;
+	}
+	// There is no vector version of expfrexpf. The exponent of infinities and NaN is unspecified
+	if (enableScalar && isfinite(xa[i]) && child_expfrexpf(xa[i]) != e) {
+	  fprintf(stderr, "expfrexpf : arg = %.20g, correct = %d, test = %d\n", xa[i], e, child_expfrexpf(xa[i]));
+	  success = 0;
 	}
       }
 
@@ -5002,6 +5072,7 @@ int main(int argc, char **argv) {
     enableDP = (u & 1) != 0;
     enableSP = (u & 2) != 0;
     deterministicMode |= ((u & 8) != 0);
+    enableScalar = (u & 16) != 0;
   }
 
   fpctop = fdopen(ctop[0], "r");
