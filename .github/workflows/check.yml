@@ -1,0 +1,46 @@
+name: check
+on:
+  push:
+    branches: ["ci-check"]
+permissions:
+  contents: read
+jobs:
+  iut:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        code: [fixed, original]
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} ${{ matrix.code }}
+    steps:
+      - uses: actions/checkout@v4.1.1
+        with:
+          fetch-depth: 0
+      - name: dependencies
+        run: |
+          sudo apt-get update -y -qq
+          sudo apt-get install -y -qq build-essential cmake ninja-build libmpfr-dev libssl-dev clang
+          uname -m; lscpu | grep -E "Model name|Flags" | cut -c1-400
+      - name: put the original library back
+        if: matrix.code == 'original'
+        run: git checkout 7623d6cfa2712462880fa63a4d0f0b5f775d1a83 -- src/libm/sleefsimddp.c src/libm/sleefsimdsp.c && git diff --cached --stat
+      - name: build
+        run: |
+          EXTRA=""
+          [ "$(uname -m)" = x86_64 ] && EXTRA="-DSLEEF_ENFORCE_SSE2=ON -DSLEEF_ENFORCE_AVX2=ON -DSLEEF_ENFORCE_AVX512F=ON"
+          [ "$(uname -m)" = aarch64 ] && EXTRA="-DSLEEF_ENABLE_SVE=ON"
+          cmake -S . -B build -GNinja -DCMAKE_INSTALL_PREFIX=$PWD/inst -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DSLEEF_SHOW_CONFIG=ON -DSLEEF_ENABLE_TESTER=ON -DSLEEF_ENFORCE_TESTER=ON -DSLEEF_BUILD_DFT=OFF $EXTRA
+          cmake --build build -j
+      - name: list
+        run: ctest --test-dir build -N
+      - name: the new test only
+        if: always()
+        run: |
+          cd build/bin
+          for i in iut*; do
+            [ -x $i ] || continue
+            echo "== $i"; timeout 60 ./tester ./$i 2>&1 | grep -A1 -E "frfrexpf? and expfrexpf? test" || true
+          done
+      - name: iut tests
+        run: ctest --test-dir build -R '^iut' -j 4 --output-on-failure --timeout 900 2>&1 | tail -60
